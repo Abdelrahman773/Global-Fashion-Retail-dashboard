@@ -1,0 +1,149 @@
+/* Uses the dashboard's CSS variables if defined; falls back to neutral values. */
+.kpi-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpi-item {
+  --kpi-accent: #4f46e5;
+  position: relative;
+  min-width: 0;
+  padding: 20px 22px 18px;
+  overflow: hidden;
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--card-border, #e5e7eb);
+  border-radius: var(--card-radius, 14px);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+/* Accent bar along the top edge ties each card to its icon */
+.kpi-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--kpi-accent);
+}
+
+/* Soft glow in the corner behind the icon */
+.kpi-item::after {
+  content: "";
+  position: absolute;
+  top: -50px;
+  right: -50px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--kpi-accent) 10%, transparent);
+  pointer-events: none;
+}
+
+.kpi-item:hover {
+  border-color: color-mix(in srgb, var(--kpi-accent) 35%, var(--card-border, #e5e7eb));
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.08);
+}
+
+.kpi-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.kpi-label {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted, #6b7280);
+}
+
+.kpi-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--kpi-accent);
+  background: color-mix(in srgb, var(--kpi-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kpi-accent) 20%, transparent);
+}
+
+.kpi-value {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text, #111827);
+}
+
+.kpi-hint {
+  position: relative;
+  z-index: 1;
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted, #6b7280);
+}
+
+.kpi-skeleton {
+  position: relative;
+  z-index: 1;
+  height: 2.5rem;
+  width: 55%;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--kpi-accent) 14%, transparent);
+  animation: kpi-pulse 1.2s ease-in-out infinite;
+}
+
+.kpi-error {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid #fca5a5;
+  border-radius: var(--card-radius, 14px);
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.875rem;
+}
+
+.kpi-error button {
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kpi-error button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@keyframes kpi-pulse {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-skeleton { animation: none; }
+  .kpi-item { transition: none; }
+}
+
+@media (max-width: 900px) {
+  .kpi-summary { grid-template-columns: 1fr; }
+  .kpi-value { font-size: 2rem; }
+}

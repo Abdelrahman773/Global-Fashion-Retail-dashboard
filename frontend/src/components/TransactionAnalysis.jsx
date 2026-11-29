@@ -1,4 +1,5 @@
 import ChartCard from "./ChartCard";
+import KpiSummary from "./KpiSummary";
 import { barChart, donutChart, lineChart, PALETTE } from "../chartBuilders";
 import "./TransactionAnalysis.css";
 
@@ -13,6 +14,8 @@ const buildSubCategories = (root, rows) => barChart(root, rows, { horizontal: tr
 export default function TransactionAnalysis() {
   return (
     <div className="ta-grid">
+      <KpiSummary className="span-12" />
+
       <ChartCard className="span-4" title="Transaction types" subtitle="Number of transactions by type"
         endpoint="/api/transaction-types" build={buildTypes} />
       <ChartCard className="span-4" title="Payment methods" subtitle="Number of transactions by method"

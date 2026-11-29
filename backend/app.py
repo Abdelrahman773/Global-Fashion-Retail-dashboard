@@ -31,7 +31,7 @@ def payment_methods():
 
 @app.route("/api/sizes")
 def sizes():
-    return jsonify(transaction_analysis.size_count())
+    return jsonify(transaction_analysis.get_size_count())
 
 
 @app.route("/api/monthly-revenue")
@@ -52,6 +52,11 @@ def top_selling_categories():
 @app.route("/api/top-selling-products")
 def top_selling_products():
     return jsonify(transaction_analysis.top_selling_products())
+
+
+@app.route("/api/kpi_summary")
+def kpi_summary():
+    return jsonify(transaction_analysis.get_kpi_summeries())
 
 
 @app.route("/api/customers/gender")

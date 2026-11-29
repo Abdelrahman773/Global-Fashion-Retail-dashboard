@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="dash.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="browser query pragmas structure" current="1"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="2364"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="1" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/></tab_structure><tab_browse><table title="products" custom_title="0" dock_id="3" table="4,8:mainproducts"/><dock_state state="000000ff00000000fd00000001000000020000043c000002b6fc0100000003fb000000160064006f0063006b00420072006f007700730065003101000000000000043c0000000000000000fb000000160064006f0063006b00420072006f007700730065003201000000000000043c0000000000000000fb000000160064006f0063006b00420072006f007700730065003301000000000000043c0000013300ffffff000002580000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings><table schema="main" name="products" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="72"/><column index="2" value="78"/><column index="3" value="288"/><column index="4" value="300"/><column index="5" value="300"/><column index="6" value="300"/><column index="7" value="300"/><column index="8" value="300"/><column index="9" value="250"/><column index="10" value="78"/><column index="11" value="140"/><column index="12" value="96"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table></browse_table_settings></tab_browse><tab_sql><sql name="SQL 1*">CREATE DATABASE dash;
+use dash;
+
+
+CREATE TABLE products (
+	&quot;Product_ID&quot; BIGINT, 
+	&quot;Category&quot; TEXT, 
+	&quot;Sub_Category&quot; TEXT, 
+	&quot;Description_PT&quot; TEXT, 
+	&quot;Description_DE&quot; TEXT, 
+	&quot;Description_FR&quot; TEXT, 
+	&quot;Description_ES&quot; TEXT, 
+	&quot;Description_EN&quot; TEXT, 
+	&quot;Description_ZH&quot; TEXT, 
+	&quot;Color&quot; TEXT, 
+	&quot;Sizes&quot; TEXT, 
+	&quot;Production Cost&quot; FLOAT
+)
+
+CREATE TABLE sales (
+	&quot;Invoice_ID&quot; TEXT, 
+	&quot;Line&quot; BIGINT, 
+	&quot;Customer_ID&quot; BIGINT, 
+	&quot;Product_ID&quot; BIGINT, 
+	&quot;Size&quot; TEXT, 
+	&quot;Color&quot; TEXT, 
+	&quot;Unit Price&quot; FLOAT, 
+	&quot;Quantity&quot; BIGINT, 
+	&quot;line_Date&quot; TEXT, 
+	&quot;Discount&quot; FLOAT, 
+	&quot;Line_Total&quot; FLOAT, 
+	&quot;Store_ID&quot; BIGINT, 
+	&quot;Employee_ID&quot; BIGINT, 
+	&quot;Currency&quot; TEXT, 
+	&quot;Currency_Symbol&quot; TEXT, 
+	&quot;SKU&quot; TEXT, 
+	&quot;Transaction_Type&quot; TEXT, 
+	&quot;Payment_Method&quot; TEXT, 
+	&quot;Invoice_Total&quot; FLOAT
+)</sql><current_tab id="0"/></tab_sql></sqlb_project>
