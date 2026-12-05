@@ -1,6 +1,8 @@
 import * as am5 from "@amcharts/amcharts5";
 import * as am5xy from "@amcharts/amcharts5/xy";
 import * as am5percent from "@amcharts/amcharts5/percent";
+import * as am5map from "@amcharts/amcharts5/map";
+import am5geodata_worldLow from "@amcharts/amcharts5-geodata/worldLow";
 
 // Index order is relied on by TransactionAnalysis.jsx: 0 ocean, 1 deep indigo, 2 royal blue, 3 sky, 4 indigo-violet.
 export const PALETTE = [
@@ -116,7 +118,6 @@ export function barChart(
   { horizontal = false, limit, color = PALETTE[0], sort = true } = {}
 ) {
   const { catKey, valKey } = inferKeys(rows);
-  // sort: true orders bars by value (largest first); sort: false keeps the order the API sent.
   let data = sort ? [...rows].sort((a, b) => b[valKey] - a[valKey]) : [...rows];
   if (limit) data = data.slice(0, limit);
 
@@ -155,11 +156,9 @@ export function barChart(
       }),
     })
   );
-  // Round only the free end of each bar
   series.columns.template.setAll({
     ...(horizontal ? { cornerRadiusTR: 7, cornerRadiusBR: 7 } : { cornerRadiusTL: 8, cornerRadiusTR: 8 }),
     strokeOpacity: 0,
-    // Horizontal bars blend left to right; vertical bars blend bottom to top.
     fillGradient: horizontal ? gradient(root, color, 0) : gradient(root, color, 90, true),
   });
 
@@ -189,7 +188,9 @@ export function lineChart(root, rows) {
   const xAxis = chart.xAxes.push(
     am5xy.DateAxis.new(root, { baseInterval: { timeUnit: "month", count: 1 }, renderer: xRenderer })
   );
-  const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, { renderer: yRenderer, min: 0 }));
+  const yAxis = chart.yAxes.push(
+    am5xy.ValueAxis.new(root, { renderer: yRenderer, min: 0 })
+  );
 
   const series = chart.series.push(
     am5xy.LineSeries.new(root, {
@@ -228,70 +229,285 @@ export function lineChart(root, rows) {
   series.appear(800);
 }
 
-export function privacyGroupedChart(root, rows) {
-  const chart = root.container.children.push(
-    am5xy.XYChart.new(root, { panX: false, panY: false, layout: root.verticalLayout })
-  );
+/** 100% Stacked Horizontal Ratio Bar Chart (2 clean segments per bar) */
+export function privacyHorizontalRatioChart(root, rows) {
+  const row = rows[0] || {};
+  const total = row.total || 0;
 
-  const xRenderer = am5xy.AxisRendererX.new(root, { minGridDistance: 30, cellStartLocation: 0.15, cellEndLocation: 0.85 });
-  const yRenderer = am5xy.AxisRendererY.new(root, {});
-  styleAxis(xRenderer, { grid: false, category: true });
-  styleAxis(yRenderer);
+  const pct = (val) => (total > 0 ? Number(((val / total) * 100).toFixed(1)) : 0);
 
-  const xAxis = chart.xAxes.push(
-    am5xy.CategoryAxis.new(root, { categoryField: "gender", renderer: xRenderer })
-  );
-  const yAxis = chart.yAxes.push(
-    am5xy.ValueAxis.new(root, { renderer: yRenderer, min: 0 })
-  );
+  const validEmailPct = pct(row.validEmails || 0);
+  const invalidEmailPct = Number((100 - validEmailPct).toFixed(1));
 
-  xAxis.data.setAll(rows);
+  const disclosedJobPct = pct(row.disclosedJobs || 0);
+  const undisclosedJobPct = Number((100 - disclosedJobPct).toFixed(1));
 
-  const metrics = [
-    { field: "validEmails", name: "Valid Emails", color: PALETTE[0] },
-    { field: "fakeEmails", name: "Fake Emails", color: PALETTE[3] },
-    { field: "disclosedJobs", name: "Disclosed Jobs", color: PALETTE[1] },
-    { field: "undisclosedJobs", name: "Undisclosed Jobs", color: PALETTE[4] },
+  const completePct = pct(row.completeProfiles || 0);
+  const incompletePct = Number((100 - completePct).toFixed(1));
+
+  const chartData = [
+    {
+      metric: "Email Format",
+      positivePct: validEmailPct,
+      negativePct: invalidEmailPct,
+      positiveCount: row.validEmails || 0,
+      negativeCount: row.missingEmails || 0,
+      positiveLabel: "Valid",
+      negativeLabel: "Invalid",
+      positiveColor: am5.color(PALETTE[0]),
+    },
+    {
+      metric: "Job Disclosure",
+      positivePct: disclosedJobPct,
+      negativePct: undisclosedJobPct,
+      positiveCount: row.disclosedJobs || 0,
+      negativeCount: row.undisclosedJobs || 0,
+      positiveLabel: "Disclosed",
+      negativeLabel: "Undisclosed",
+      positiveColor: am5.color(PALETTE[1]),
+    },
+    {
+      metric: "Profile Completeness",
+      positivePct: completePct,
+      negativePct: incompletePct,
+      positiveCount: row.completeProfiles || 0,
+      negativeCount: row.incompleteProfiles || 0,
+      positiveLabel: "Complete",
+      negativeLabel: "Incomplete",
+      positiveColor: am5.color(PALETTE[5]),
+    },
   ];
 
-  metrics.forEach(({ field, name, color }) => {
-    const series = chart.series.push(
-      am5xy.ColumnSeries.new(root, {
-        name,
-        xAxis,
-        yAxis,
-        valueYField: field,
-        categoryXField: "gender",
-        fill: am5.color(color),
-        stroke: am5.color(color),
-        tooltip: am5.Tooltip.new(root, {
-          labelText: "{name} ({categoryX}): {valueY.formatNumber('#,###')}",
+  const chart = root.container.children.push(
+    am5xy.XYChart.new(root, {
+      panX: false,
+      panY: false,
+      layout: root.verticalLayout,
+    })
+  );
+
+  const yRenderer = am5xy.AxisRendererY.new(root, {
+    inversed: true,
+    minGridDistance: 20,
+    cellStartLocation: 0.22,
+    cellEndLocation: 0.78,
+  });
+  yRenderer.grid.template.set("visible", false);
+  yRenderer.labels.template.setAll({ fill: INK, fontSize: 12, fontWeight: "600" });
+
+  const xRenderer = am5xy.AxisRendererX.new(root, {});
+  xRenderer.grid.template.setAll({ stroke: GRID, strokeDasharray: [3, 4] });
+  xRenderer.labels.template.setAll({ fill: TEXT, fontSize: 11 });
+
+  const yAxis = chart.yAxes.push(
+    am5xy.CategoryAxis.new(root, { categoryField: "metric", renderer: yRenderer })
+  );
+  const xAxis = chart.xAxes.push(
+    am5xy.ValueAxis.new(root, {
+      min: 0,
+      max: 100,
+      strictMinMax: true,
+      calculateTotals: true,
+      numberFormat: "#'%'",
+      renderer: xRenderer,
+    })
+  );
+
+  yAxis.data.setAll(chartData);
+
+  // Segment 1: Positive / Complete part
+  const posSeries = chart.series.push(
+    am5xy.ColumnSeries.new(root, {
+      name: "Complete / Disclosed",
+      xAxis,
+      yAxis,
+      valueXField: "positivePct",
+      categoryYField: "metric",
+      stacked: true,
+      fill: am5.color(PALETTE[0]),
+      strokeOpacity: 0,
+    })
+  );
+  posSeries.columns.template.setAll({
+    height: am5.percent(78),
+    cornerRadiusTL: 6,
+    cornerRadiusBL: 6,
+    templateField: "colSettings",
+    tooltipText: "[bold]{metric} — {positiveLabel}[/]\n{positivePct}% ({positiveCount.formatNumber('#,###')} customers)",
+  });
+  posSeries.bullets.push(() =>
+    am5.Bullet.new(root, {
+      locationX: 0.5,
+      locationY: 0.5,
+      sprite: am5.Label.new(root, {
+        text: "{positiveLabel} ({positivePct}%)",
+        fill: WHITE,
+        fontSize: 11,
+        fontWeight: "600",
+        centerX: am5.p50,
+        centerY: am5.p50,
+        populateText: true,
+      }),
+    })
+  );
+
+  // Segment 2: Remaining / Incomplete part
+  const negSeries = chart.series.push(
+    am5xy.ColumnSeries.new(root, {
+      name: "Incomplete / Undisclosed",
+      xAxis,
+      yAxis,
+      valueXField: "negativePct",
+      categoryYField: "metric",
+      stacked: true,
+      fill: am5.color("#cbd5e1"),
+      strokeOpacity: 0,
+    })
+  );
+  negSeries.columns.template.setAll({
+    height: am5.percent(78),
+    cornerRadiusTR: 6,
+    cornerRadiusBR: 6,
+    fill: am5.color("#cbd5e1"),
+    tooltipText: "[bold]{metric} — {negativeLabel}[/]\n{negativePct}% ({negativeCount.formatNumber('#,###')} customers)",
+  });
+  negSeries.bullets.push(() =>
+    am5.Bullet.new(root, {
+      locationX: 0.5,
+      locationY: 0.5,
+      sprite: am5.Label.new(root, {
+        text: "{negativeLabel} ({negativePct}%)",
+        fill: INK,
+        fontSize: 11,
+        fontWeight: "600",
+        centerX: am5.p50,
+        centerY: am5.p50,
+        populateText: true,
+      }),
+    })
+  );
+
+  const styledData = chartData.map((d) => ({
+    ...d,
+    colSettings: { fill: d.positiveColor },
+  }));
+
+  posSeries.data.setAll(styledData);
+  negSeries.data.setAll(styledData);
+}
+
+/** Interactive Geographic World Density Heatmap with Radial Glowing Hotspots */
+export function worldPurchasesHeatmapChart(root, rows) {
+  const maxPurchases = rows.reduce((m, r) => Math.max(m, r.purchases || 0), 1);
+
+  const chart = root.container.children.push(
+    am5map.MapChart.new(root, {
+      panX: "translateX",
+      panY: "translateY",
+      wheelY: "zoom",
+      projection: am5map.geoNaturalEarth1(),
+      layout: root.verticalLayout,
+    })
+  );
+
+  // Base world countries layer
+  const polygonSeries = chart.series.push(
+    am5map.MapPolygonSeries.new(root, {
+      geoJSON: am5geodata_worldLow,
+      exclude: ["AQ"], // hide Antarctica for cleaner view
+    })
+  );
+  polygonSeries.mapPolygons.template.setAll({
+    fill: am5.color("#e2e8f0"),
+    stroke: WHITE,
+    strokeWidth: 0.6,
+    tooltipText: "{name}",
+  });
+  polygonSeries.mapPolygons.template.states.create("hover", {
+    fill: am5.color("#cbd5e1"),
+  });
+
+  // Glowing heat spots layer
+  const pointSeries = chart.series.push(
+    am5map.MapPointSeries.new(root, {
+      latitudeField: "latitude",
+      longitudeField: "longitude",
+    })
+  );
+
+  pointSeries.bullets.push((root, _, dataItem) => {
+    const item = dataItem.dataContext || {};
+    const val = item.purchases || 0;
+    const ratio = Math.min(1, Math.max(0.15, Math.sqrt(val / maxPurchases)));
+    const glowRadius = Math.round(14 + ratio * 24);
+    const coreRadius = Math.round(3 + ratio * 5);
+
+    const container = am5.Container.new(root, {
+      cursorOverStyle: "pointer",
+      tooltipText: "[bold]{city}, {country}[/]\nPurchases: {purchases.formatNumber('#,###')}",
+    });
+
+    // Outer soft radial glow (yellow -> orange -> deep red)
+    const glowColor =
+      ratio > 0.72
+        ? am5.color("#dc2626")
+        : ratio > 0.42
+        ? am5.color("#f97316")
+        : am5.color("#facc15");
+
+    container.children.push(
+      am5.Circle.new(root, {
+        radius: glowRadius,
+        fillGradient: am5.RadialGradient.new(root, {
+          stops: [
+            { color: am5.color("#ffffff"), opacity: ratio > 0.65 ? 0.95 : 0.7 },
+            { color: glowColor, opacity: 0.75 },
+            { color: am5.color("#f97316"), opacity: 0.35 },
+            { color: am5.color("#facc15"), opacity: 0 },
+          ],
         }),
       })
     );
-    series.columns.template.setAll({
-      cornerRadiusTL: 6,
-      cornerRadiusTR: 6,
-      strokeOpacity: 0,
-      fillGradient: gradient(root, color, 90, true),
-    });
-    series.data.setAll(rows);
+
+    // Bright hot center dot
+    container.children.push(
+      am5.Circle.new(root, {
+        radius: coreRadius,
+        fill: ratio > 0.6 ? am5.color("#ffffff") : am5.color("#fef08a"),
+        stroke: am5.color("#b91c1c"),
+        strokeWidth: 1.5,
+      })
+    );
+
+    return am5.Bullet.new(root, { sprite: container });
   });
 
-  const legend = chart.children.push(
-    am5.Legend.new(root, { centerX: am5.percent(50), x: am5.percent(50), marginTop: 12 })
-  );
-  legend.labels.template.setAll({ fill: INK, fontSize: 12 });
-  legend.markers.template.setAll({ width: 10, height: 10 });
-  legend.markerRectangles.template.setAll({ cornerRadiusTL: 5, cornerRadiusTR: 5, cornerRadiusBL: 5, cornerRadiusBR: 5 });
-  legend.data.setAll(chart.series.values);
+  pointSeries.data.setAll(rows);
 
-  addCursor(root, chart);
+  // Heat intensity legend at the bottom
+  const heatLegend = chart.children.push(
+    am5.HeatLegend.new(root, {
+      orientation: "horizontal",
+      startColor: am5.color("#fef08a"),
+      endColor: am5.color("#b91c1c"),
+      startText: "Low",
+      endText: "High",
+      stepCount: 5,
+      width: am5.percent(45),
+      centerX: am5.p50,
+      x: am5.p50,
+      marginTop: 6,
+    })
+  );
+  heatLegend.startLabel.setAll({ fontSize: 11, fill: TEXT });
+  heatLegend.endLabel.setAll({ fontSize: 11, fill: TEXT });
+  heatLegend.set("minValue", 0);
+  heatLegend.set("maxValue", maxPurchases);
 }
 
 /**
- * Scatter plot of store locations: x = longitude, y = latitude, one dot per store.
- * Expects rows like { store_id, store, city, country, latitude, longitude }.
+- Scatter plot of store locations: x = longitude, y = latitude, one dot per store.
+- Expects rows like { store_id, store, city, country, latitude, longitude }.
  */
 export function storeCoordinatesChart(root, rows) {
   const data = rows
@@ -346,7 +562,6 @@ export function storeCoordinatesChart(root, rows) {
       fill: color,
     })
   );
-  // Dots only, no connecting line
   series.strokes.template.set("visible", false);
 
   series.bullets.push(() =>

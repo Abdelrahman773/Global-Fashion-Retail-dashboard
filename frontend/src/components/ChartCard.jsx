@@ -2,7 +2,7 @@ import { useApi } from "../hooks/useApi";
 import AmChart from "./AmChart";
 
 
-export default function ChartCard({ title, subtitle, endpoint, build, height = 320, className = "" }) {
+export default function ChartCard({ title, subtitle, endpoint, build, height = 320, className = "", toolbar }) {
   const { status, data, error, reload } = useApi(endpoint);
 
   return (
@@ -10,6 +10,7 @@ export default function ChartCard({ title, subtitle, endpoint, build, height = 3
       <header className="chart-card__head">
         <h3>{title}</h3>
         {subtitle && <p>{subtitle}</p>}
+        {toolbar && <div className="chart-card__toolbar">{toolbar}</div>}
       </header>
 
       <div className="chart-card__body" style={{ height }}>

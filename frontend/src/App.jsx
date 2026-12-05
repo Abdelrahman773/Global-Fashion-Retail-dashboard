@@ -7,7 +7,7 @@ import "./App.css";
 const ANALYSES = [
   {
     id: "transactions",
-    title: "Transactions",
+    title: "Sales",
     description: "Transaction mix, revenue trends and top performers.",
     Component: TransactionAnalysis,
   },

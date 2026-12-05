@@ -1,0 +1,6 @@
+backend/database/*.db
+backend/Data set/
+backend/data/
+node_modules/
+__pycache__/
+*.csv

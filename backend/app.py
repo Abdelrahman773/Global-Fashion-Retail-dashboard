@@ -1,62 +1,76 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from analysis.transactions_analysis import TransactionsAnalysis
 from analysis.customers_analysis import CustomersAnalysis
 from analysis.stores_analysis import StoresAnalysis
-from pathlib import Path
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+transaction_analysis = TransactionsAnalysis()
+customer_analysis = CustomersAnalysis()
+stores_analysis = StoresAnalysis()
 
-sales_path = DATA_DIR / "transactions.csv"
-products_path = DATA_DIR / "products.csv"
-customers_path = DATA_DIR / "customers.csv"
-stores_path = DATA_DIR / "stores.csv"
 
-transaction_analysis = TransactionsAnalysis(sales_path, products_path)
-customer_analysis = CustomersAnalysis(customers_path)
-stores_analysis = StoresAnalysis(stores_path)
+# ---------------- TRANSACTIONS ROUTES ----------------
+@app.route("/api/kpi_summary")
+def transactions_kpis():
+    return jsonify(transaction_analysis.get_kpi_summeries())
 
 
 @app.route("/api/transaction-types")
-def transaction_types():
+def transactions_types():
     return jsonify(transaction_analysis.transaction_type_count())
 
 
 @app.route("/api/payment-methods")
-def payment_methods():
+def transactions_payment_methods():
     return jsonify(transaction_analysis.payment_method_count())
 
 
 @app.route("/api/sizes")
-def sizes():
+def transactions_sizes():
     return jsonify(transaction_analysis.get_size_count())
 
 
 @app.route("/api/monthly-revenue")
-def monthly_revenue():
-    return jsonify(transaction_analysis.monthly_revenue_linechart())
+def transactions_monthly_revenue():
+    try:
+        rows = transaction_analysis.monthly_revenue_linechart(
+            start_month=request.args.get("start_month"),
+            end_month=request.args.get("end_month"),
+        )
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify(rows)
+
+
+@app.route("/api/monthly-revenue/date-range")
+def transactions_monthly_revenue_date_range():
+    try:
+        return jsonify(transaction_analysis.monthly_revenue_date_range())
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 503
 
 
 @app.route("/api/best-sub-categories")
-def best_sub_categories():
+def transactions_sub_categories():
     return jsonify(transaction_analysis.best_sub_Catagories_barchart())
 
 
 @app.route("/api/top-selling-categories")
-def top_selling_categories():
+def transactions_categories():
     return jsonify(transaction_analysis.top_selling_categories())
 
 
 @app.route("/api/top-selling-products")
-def top_selling_products():
+def transactions_top_products():
     return jsonify(transaction_analysis.top_selling_products())
 
 
-@app.route("/api/kpi_summary")
-def kpi_summary():
-    return jsonify(transaction_analysis.get_kpi_summeries())
+# ---------------- CUSTOMERS ROUTES ----------------
+@app.route("/api/customers/kpis")
+def customers_kpis():
+    return jsonify(customer_analysis.kpi_summary())
 
 
 @app.route("/api/customers/gender")
@@ -84,18 +98,26 @@ def customers_privacy_stats():
     return jsonify(customer_analysis.data_privacy_by_country_and_gender())
 
 
+@app.route("/api/customers/world-heatmap")
+def customers_world_heatmap():
+    return jsonify(customer_analysis.world_purchases_heatmap())
+
+
+# ---------------- STORES ROUTES ----------------
 @app.route("/api/stores/summary")
 def stores_summary():
     return jsonify(stores_analysis.summary())
 
 
-@app.route("/api/stores/countries")
-def stores_countries():
+@app.route("/api/stores/per-country")
+@app.route("/api/stores/by-country")
+def stores_per_country():
     return jsonify(stores_analysis.stores_per_country())
 
 
 @app.route("/api/stores/employees-by-country")
-def stores_employees_by_country():
+@app.route("/api/stores/employees-per-country")
+def stores_employees_per_country():
     return jsonify(stores_analysis.employees_per_country())
 
 
@@ -105,6 +127,7 @@ def stores_employee_distribution():
 
 
 @app.route("/api/stores/employees-per-store")
+@app.route("/api/stores/employees-by-store")
 def stores_employees_per_store():
     return jsonify(stores_analysis.employees_per_store())
 

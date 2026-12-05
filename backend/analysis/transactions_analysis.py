@@ -1,96 +1,96 @@
+﻿import sqlite3
 import pandas as pd
-from sqlalchemy import text
-from sqlalchemy import create_engine
+from datetime import datetime
 from pathlib import Path
 
 
 class TransactionsAnalysis:
-    def __init__(self, sales_path, products_path):
-        self.sales_df = pd.read_csv(sales_path)
-        self.products_df = pd.read_csv(products_path)
+    def __init__(self, sales_path=None, products_path=None):
         BASE_DIR = Path(__file__).resolve().parent.parent
-        DB_PATH = BASE_DIR / "database" / "dash.db"
-        self.engine = create_engine(f"sqlite:///{DB_PATH}")
+        self.db_path = BASE_DIR / "database" / "dash.db"
 
-        
-
-        self.sales_df["Product ID"] = self.sales_df["Product ID"].astype(str)
-        self.products_df["Product ID"] = self.products_df["Product ID"].astype(str)
-
-        self.merged_df = self.sales_df.merge(
-            self.products_df,
-            on="Product ID",
-            how="left"
-        )
-
-        self.sales_df["Date"] = pd.to_datetime(self.sales_df["Date"])
+    def _query(self, sql, params=()):
+        with sqlite3.connect(self.db_path) as conn:
+            return pd.read_sql_query(sql, conn, params=params)
 
     def transaction_type_count(self):
         query = """
         SELECT Transaction_Type, COUNT(*) AS count
-        FROM sales
+        FROM transactions
         GROUP BY Transaction_Type
         ORDER BY count DESC;
         """
-        transaction_type_count = pd.read_sql(text(query), self.engine).set_index("Transaction_Type")["count"]
-        print(transaction_type_count)
-        data = [
-            {
-                "transaction_type": transaction_type,
-                "count": count
-            }
-            for transaction_type, count in transaction_type_count.items()
+        df = self._query(query)
+        return [
+            {"transaction_type": row["Transaction_Type"], "count": int(row["count"])}
+            for _, row in df.iterrows()
         ]
-
-        return data
 
     def payment_method_count(self):
         query = """
-               SELECT Payment_Method,COUNT(*) AS count
-                FROM sales
-                GROUP BY Payment_Method
-                ORDER BY count DESC;
+        SELECT Payment_Method, COUNT(*) AS count
+        FROM transactions
+        GROUP BY Payment_Method
+        ORDER BY count DESC;
         """
-        payment_method_count = pd.read_sql(text(query), self.engine).set_index("Payment_Method")["count"]
-
-        data = [
-            {
-                "payment_method": payment_method,
-                "count": count
-            }
-            for payment_method, count in payment_method_count.items()
+        df = self._query(query)
+        return [
+            {"payment_method": row["Payment_Method"], "count": int(row["count"])}
+            for _, row in df.iterrows()
         ]
-
-        return data
 
     def get_size_count(self):
         query = """
-           SELECT COALESCE(Size, '40') AS Size, COUNT(*) AS count
-            FROM sales
-            GROUP BY COALESCE(Size, '40')
-            ORDER BY count DESC;
+        SELECT COALESCE(NULLIF(TRIM(Size), ''), '40') AS Size, COUNT(*) AS count
+        FROM transactions
+        GROUP BY COALESCE(NULLIF(TRIM(Size), ''), '40')
+        ORDER BY count DESC;
         """
-
-        sizes_count = pd.read_sql(text(query), self.engine).set_index("Size")["count"]
-
-        data = [
-            {
-                "size": size,
-                "count": count
-            }
-            for size, count in sizes_count.items()
+        df = self._query(query)
+        return [
+            {"size": row["Size"], "count": int(row["count"])}
+            for _, row in df.iterrows()
         ]
-        print(data)
 
-        return data
+    def monthly_revenue_date_range(self):
+        dates = self._query("""
+            SELECT MIN(Date) AS earliest_date, MAX(Date) AS latest_date
+            FROM transactions
+        """).iloc[0]
+        if pd.isna(dates["earliest_date"]) or pd.isna(dates["latest_date"]):
+            raise ValueError("No transaction dates are available")
+        return {
+            "start_month": str(dates["earliest_date"])[:7],
+            "end_month": str(dates["latest_date"])[:7],
+        }
 
-    
+    def monthly_revenue_linechart(self, start_month=None, end_month=None):
+        date_range = self.monthly_revenue_date_range()
+        start_month = start_month or date_range["start_month"]
+        end_month = end_month or date_range["end_month"]
 
-    def monthly_revenue_linechart(self):
+        try:
+            start_date = datetime.strptime(start_month, "%Y-%m")
+            end_date = datetime.strptime(end_month, "%Y-%m")
+        except ValueError as error:
+            raise ValueError("start_month and end_month must use YYYY-MM format") from error
+
+        if start_date.strftime("%Y-%m") != start_month or end_date.strftime("%Y-%m") != end_month:
+            raise ValueError("start_month and end_month must use YYYY-MM format")
+        if start_date > end_date:
+            raise ValueError("start_month must be before or equal to end_month")
+        if start_month < date_range["start_month"] or end_month > date_range["end_month"]:
+            raise ValueError(
+                f"Date range must be between {date_range['start_month']} and {date_range['end_month']}"
+            )
+
+        params = [f"{start_month}-01", f"{end_month}-01"]
+
         query = """
         SELECT
-            SUM(line_total) AS sales_total,
-            CASE strftime('%m', line_date)
+            strftime('%Y-%m', Date) AS month_key,
+            SUM(Line_Total) AS sales_total,
+            CASE strftime('%m', Date)
                 WHEN '01' THEN 'JAN'
                 WHEN '02' THEN 'FEB'
                 WHEN '03' THEN 'MAR'
@@ -103,96 +103,77 @@ class TransactionsAnalysis:
                 WHEN '10' THEN 'OCT'
                 WHEN '11' THEN 'NOV'
                 WHEN '12' THEN 'DEC'
-            END || '-' || strftime('%Y', line_date) AS sales_month
-        FROM sales
-        WHERE date(line_date) BETWEEN date('2023-01-01') AND date('2025-12-31')
-        GROUP BY strftime('%Y-%m', line_date)
-        ORDER BY strftime('%Y-%m', line_date);
+            END || '-' || strftime('%Y', Date) AS sales_month
+        FROM transactions
+        WHERE date(Date) >= date(?)
+          AND date(Date) < date(?, '+1 month')
+        GROUP BY month_key
+        ORDER BY month_key;
         """
-        monthly_revenue = pd.read_sql(text(query), self.engine)
-
-        data = [
-            {
-                "date": row["sales_month"],
-                "revenue": row["sales_total"]
-            }
-            for _, row in monthly_revenue.iterrows()
+        df = self._query(query, params)
+        return [
+            {"date": row["sales_month"], "revenue": float(row["sales_total"] or 0)}
+            for _, row in df.iterrows()
         ]
-
-        return data
 
     def best_sub_Catagories_barchart(self):
         query = """
-        SELECT Sub_Category,SUM(Line_Total) AS sales_by_Sub_Category
-        FROM sales AS s,products AS p
-        WHERE s.Product_ID = p.Product_ID
-        GROUP BY Sub_Category
+        SELECT p.Sub_Category, SUM(s.Line_Total) AS sales_by_Sub_Category
+        FROM transactions AS s
+        JOIN products AS p ON s.Product_ID = p.Product_ID
+        GROUP BY p.Sub_Category
         ORDER BY sales_by_Sub_Category DESC
         LIMIT 15;
         """
-        top_15 = pd.read_sql(text(query), self.engine)
-
-        data = [
-            {
-                "Sub_Category": row["Sub_Category"],
-                "sales_by_Sub_Category": row["sales_by_Sub_Category"]
-            }
-            for _, row in top_15.iterrows()
+        df = self._query(query)
+        return [
+            {"Sub_Category": row["Sub_Category"], "sales_by_Sub_Category": float(row["sales_by_Sub_Category"] or 0)}
+            for _, row in df.iterrows()
         ]
-
-        return data
 
     def top_selling_categories(self):
         query = """
-        SELECT Category,SUM(Line_Total) AS sales_by_Category
-        FROM sales AS s,products AS p
-        WHERE s.Product_ID = p.Product_ID
-        GROUP BY Category
+        SELECT p.Category, SUM(s.Line_Total) AS sales_by_Category
+        FROM transactions AS s
+        JOIN products AS p ON s.Product_ID = p.Product_ID
+        GROUP BY p.Category
         ORDER BY sales_by_Category DESC;
         """
-        categories_by_revenue = pd.read_sql(text(query), self.engine)
-
-        data = [
-            {
-                "category": row["Category"],
-                "sales_by_Category": row["sales_by_Category"]
-            }
-            for _, row in categories_by_revenue.iterrows()
+        df = self._query(query)
+        return [
+            {"category": row["Category"], "sales_by_Category": float(row["sales_by_Category"] or 0)}
+            for _, row in df.iterrows()
         ]
-
-        return data
 
     def top_selling_products(self):
         query = """
-        SELECT Description_EN,SUM(Line_Total) AS sales_by_product
-        FROM sales AS s,products AS p
-        WHERE s.Product_ID = p.Product_ID
-        GROUP BY p.Product_ID,Description_EN
+        SELECT p.Description_EN, SUM(s.Line_Total) AS sales_by_product
+        FROM transactions AS s
+        JOIN products AS p ON s.Product_ID = p.Product_ID
+        GROUP BY p.Product_ID, p.Description_EN
         ORDER BY sales_by_product DESC
         LIMIT 20;
         """
-        products_by_revenue = pd.read_sql(text(query), self.engine)
-
-        data = [
+        df = self._query(query)
+        return [
             {
-                "product_description": "-".join(row["Description_EN"].split()[:6]),
-                "sales_by_product": row["sales_by_product"]
+                "product_description": "-".join(str(row["Description_EN"]).split()[:6]),
+                "sales_by_product": float(row["sales_by_product"] or 0),
             }
-            for _, row in products_by_revenue.iterrows()
+            for _, row in df.iterrows()
         ]
 
-        return data
     def get_kpi_summeries(self):
         query = """
-        SELECT SUM(Line_Total) AS TOTAL_SALES, AVG(Line_total) AS AVG_SALES, SUM(Quantity) AS UNITS_COUNT from sales;
+        SELECT SUM(Line_Total) AS TOTAL_SALES, AVG(Line_Total) AS AVG_SALES, SUM(Quantity) AS UNITS_COUNT
+        FROM transactions;
         """
-        kpi_summaries = pd.read_sql(text(query), self.engine)
-        data = [
+        df = self._query(query)
+        return [
             {
-                "total_sales": int(row["TOTAL_SALES"]),
-                "average_sales": int(row["AVG_SALES"]),
-                "units_count": int(row["UNITS_COUNT"])
+                "total_sales": int(row["TOTAL_SALES"] or 0),
+                "average_sales": int(row["AVG_SALES"] or 0),
+                "units_count": int(row["UNITS_COUNT"] or 0),
             }
-            for _, row in kpi_summaries.iterrows()
+            for _, row in df.iterrows()
         ]
-        return data
